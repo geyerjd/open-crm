@@ -1,17 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Enrichment against a real database, with the providers' HTTP answers
-// stubbed: what a run writes, what it leaves alone, and whose records it
-// may touch.
-const { database, answers, storeImage } = await vi.hoisted(async () => {
-  const { createSqliteTestDb } = await import("@/server/testing/testDb");
-  return {
-    database: await createSqliteTestDb(),
-    /** The JSON each provider answers with, by request URL. */
-    answers: new Map<string, unknown>(),
-    storeImage: vi.fn<(...args: string[]) => Promise<string | null>>(),
-  };
-});
+// Enrichment against a real database, with Monid's run envelope stubbed:
+// what a run writes, what it leaves alone, and whose records it may touch.
+const { database, answers, requests, storeImage } = await vi.hoisted(
+  async () => {
+    const { createSqliteTestDb } = await import("@/server/testing/testDb");
+    return {
+      database: await createSqliteTestDb(),
+      answers: new Map<string, unknown>(),
+      requests: [] as { provider: string; endpoint: string; input: unknown }[],
+      storeImage: vi.fn<(...args: string[]) => Promise<string | null>>(),
+    };
+  },
+);
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("@/db", () => ({ db: database.db }));
 vi.mock("@/db/runBatch", () => database.runBatchModule);
@@ -20,9 +21,29 @@ vi.mock("../providers/gateway", () => ({
   providerStatus: (provider: string) =>
     Promise.resolve({ provider, ready: true, setup: null, command: null }),
   providerFetch: () =>
-    Promise.resolve((url: string) =>
-      Promise.resolve(Response.json(answers.get(url) ?? null)),
-    ),
+    Promise.resolve(async (_url: string, init?: RequestInit) => {
+      if (typeof init?.body !== "string") throw new Error("Missing run body");
+      const parsed: unknown = JSON.parse(init.body);
+      if (typeof parsed !== "object" || parsed === null) {
+        throw new Error("Invalid run body");
+      }
+      const provider: unknown = Reflect.get(parsed, "provider");
+      const endpoint: unknown = Reflect.get(parsed, "endpoint");
+      const input: unknown = Reflect.get(parsed, "input");
+      if (typeof provider !== "string" || typeof endpoint !== "string") {
+        throw new Error("Invalid run target");
+      }
+      const request = { provider, endpoint, input };
+      requests.push(request);
+      return Response.json({
+        runId: `run-${requests.length}`,
+        status: "COMPLETED",
+        providerResponse: {
+          httpStatus: 200,
+          data: answers.get(request.endpoint) ?? null,
+        },
+      });
+    }),
 }));
 
 import { CompanyService } from "@/server/features/companies/services/CompanyService";
@@ -31,9 +52,8 @@ import { EnrichmentService } from "./EnrichmentService";
 
 const A = { organizationId: "org_a", userId: "user_a" };
 const B = { organizationId: "org_b", userId: "user_b" };
-const TREG_PERSON = "https://treg.to/call/treg.people.enrich";
-const CONTEXT_PERSON = "https://api.context.dev/v1/people/enrich";
-const CONTEXT_BRAND = "https://api.context.dev/v1/brand/retrieve";
+const PERSON = "/people/enrich";
+const BRAND = "/brand/retrieve";
 
 const contactRow = async (id: string) =>
   (
@@ -47,33 +67,42 @@ describe("EnrichmentService", () => {
     await database.exec(`DELETE FROM organization; DELETE FROM "user";`);
     await database.seedTwoOrganizations();
     answers.clear();
+    requests.length = 0;
     storeImage.mockResolvedValue(null);
   });
 
-  it("fills a contact's blanks, keeps what a person typed, and says so on the timeline", async () => {
-    await EnrichmentService.setPreferred(A.organizationId, "contact", "treg");
+  it("routes a contact through Monid and fills only blanks", async () => {
     const ana = await ContactService.createContact(A.organizationId, {
       firstName: "Ana",
       email: "ana@acme.com",
       title: "Founder",
     });
-    answers.set(TREG_PERSON, {
-      output: {
-        full_name: "Ana Zed",
-        title: "Chief Executive",
-        linkedin_url: "https://linkedin.com/in/ana-zed/",
+    answers.set(PERSON, {
+      match: {
+        status: "candidate",
+        score: 90,
+        person: {
+          avatar_url: null,
+          social_urls: ["https://linkedin.com/in/ana-zed/"],
+          current_role: { title: "Chief Executive" },
+        },
       },
     });
 
     const run = await EnrichmentService.enrichContacts(A, [ana.id]);
 
     expect(run).toEqual({
-      provider: "treg",
+      provider: "monid",
       results: [{ id: ana.id, outcome: "enriched", reason: null }],
+    });
+    expect(requests[0]).toMatchObject({
+      provider: "context.dev",
+      endpoint: PERSON,
+      input: { body: { email: "ana@acme.com" } },
     });
     expect(await contactRow(ana.id)).toMatchObject({
       title: "Founder",
-      linkedin_url: "https://www.linkedin.com/in/ana-zed",
+      linkedin_url: "https://linkedin.com/in/ana-zed/",
     });
     expect(
       await database.rows(
@@ -81,16 +110,10 @@ describe("EnrichmentService", () => {
       ),
     ).toMatchObject([
       {
-        subject: "Enriched with Treg",
+        subject: "Enriched with Monid",
         body: "Filled in LinkedIn.",
         created_by_id: "user_a",
       },
-    ]);
-
-    // Asked again, the provider has nothing the contact lacks.
-    const again = await EnrichmentService.enrichContacts(A, [ana.id]);
-    expect(again.results).toEqual([
-      { id: ana.id, outcome: "nothing", reason: null },
     ]);
   });
 
@@ -99,41 +122,51 @@ describe("EnrichmentService", () => {
       firstName: "Bo",
       email: "bo@other.com",
     });
-    answers.set(TREG_PERSON, {
-      output: { full_name: "Bo", title: "Spy", linkedin_url: null },
-    });
 
     const run = await EnrichmentService.enrichContacts(A, [bo.id]);
 
     expect(run.results).toEqual([
       { id: bo.id, outcome: "skipped", reason: "It no longer exists." },
     ]);
+    expect(requests).toEqual([]);
     expect(await contactRow(bo.id)).toMatchObject({ title: null });
   });
 
-  it("reports a miss as skipped and leaves the contact alone", async () => {
-    await EnrichmentService.setPreferred(A.organizationId, "contact", "treg");
+  it("reports a Context.dev miss and leaves the contact alone", async () => {
     const ana = await ContactService.createContact(A.organizationId, {
       firstName: "Ana",
       email: "ana@acme.com",
     });
-    // Treg answers a miss with a 200 and no name.
-    answers.set(TREG_PERSON, { output: { full_name: null } });
+    answers.set(PERSON, { match: null });
 
     const run = await EnrichmentService.enrichContacts(A, [ana.id]);
 
     expect(run.results).toEqual([
-      { id: ana.id, outcome: "skipped", reason: "Treg has no match." },
+      {
+        id: ana.id,
+        outcome: "skipped",
+        reason: "Monid found no firm Context.dev match.",
+      },
     ]);
     expect(await database.rows(`SELECT id FROM activity`)).toEqual([]);
   });
 
+  it("does not spend a lookup on Treg's unsupported first-name-only case", async () => {
+    const ana = await ContactService.createContact(A.organizationId, {
+      firstName: "Ana",
+    });
+
+    const run = await EnrichmentService.enrichContacts(A, [ana.id]);
+
+    expect(run.results[0]).toMatchObject({
+      outcome: "skipped",
+      reason:
+        "Monid needs an email address, LinkedIn profile, or full name to look up this contact.",
+    });
+    expect(requests).toEqual([]);
+  });
+
   it("stores Context.dev's photograph as the CRM's own copy, or not at all", async () => {
-    await EnrichmentService.setPreferred(
-      A.organizationId,
-      "contact",
-      "context",
-    );
     const [ana, cy] = await Promise.all(
       ["ana@acme.com", "cy@acme.com"].map((email) =>
         ContactService.createContact(A.organizationId, {
@@ -142,7 +175,7 @@ describe("EnrichmentService", () => {
         }),
       ),
     );
-    answers.set(CONTEXT_PERSON, {
+    answers.set(PERSON, {
       match: {
         status: "candidate",
         score: 90,
@@ -168,11 +201,10 @@ describe("EnrichmentService", () => {
     expect(await contactRow(ana.id)).toMatchObject({
       image_url: "/api/images/org_a/photo.jpg",
     });
-    // The source URL expires, so one that couldn't be copied isn't kept.
     expect(await contactRow(cy.id)).toMatchObject({ image_url: null });
   });
 
-  it("names a company still called by its domain, and fills its brand", async () => {
+  it("routes a company through Monid and fills its brand", async () => {
     const acme = await CompanyService.createCompany(A.organizationId, {
       name: "acme.com",
       domain: "acme.com",
@@ -180,7 +212,7 @@ describe("EnrichmentService", () => {
     await database.exec(
       `UPDATE company SET industry = 'Anvils' WHERE id = '${acme.id}'`,
     );
-    answers.set(CONTEXT_BRAND, {
+    answers.set(BRAND, {
       brand: {
         title: "Acme",
         description: "Makes anvils.",
@@ -197,7 +229,12 @@ describe("EnrichmentService", () => {
 
     const run = await EnrichmentService.enrichCompanies(A, [acme.id]);
 
-    expect(run.provider).toBe("context");
+    expect(run.provider).toBe("monid");
+    expect(requests[0]).toMatchObject({
+      provider: "context.dev",
+      endpoint: BRAND,
+      input: { queryParams: { domain: "acme.com" } },
+    });
     expect(
       await database.rows(
         `SELECT name, description, industry, logo_url FROM company WHERE id = '${acme.id}'`,

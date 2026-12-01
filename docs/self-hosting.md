@@ -49,23 +49,29 @@ Organizations that let only admins consent send members to an approval page. An 
 
 Members can select contacts or companies in a list and choose **Enrich** from the Actions menu. The CRM looks each one up with a data provider and fills in what the record is missing: it never overwrites what someone typed, and it notes what it filled on the record's timeline. Nothing is looked up until a member asks. There is no background research and no agent.
 
-Two providers are supported, and both are optional. Set up either or both:
+Enrichment uses Monid as the gateway capability. Monid routes both lookup
+types to Context.dev, so the CRM does not need a direct Context.dev key or a
+Treg token.
 
-| Provider                           | Fills in                                                                              | Photos and logos | Cost                                                    |
-| ---------------------------------- | ------------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------- |
-| [Context.dev](https://context.dev) | Titles and profiles for contacts; brand, industry, location and socials for companies | Yes              | Credits on your Context.dev plan                        |
-| [Treg](https://treg.to)            | Titles and LinkedIn profiles for contacts; description and industry for companies     | No               | Per lookup from a prepaid balance, at the vendor's rate |
+| Route                                      | Fills in                                                                              | Photos and logos | Monid price per match       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------- | ---------------- | --------------------------- |
+| Monid → [Context.dev](https://context.dev) | Titles and profiles for contacts; brand, industry, location and socials for companies | Yes              | $0.04 person, $0.02 company |
 
-The biggest difference is pictures: Context.dev brings contact photos and company logos, and Treg doesn't. Treg passes each lookup to the cheapest data vendor that has a match, so a lookup usually costs a fraction of a cent to a few cents; the CRM caps one at $0.10 for a contact and $0.05 for a company.
+Monid charges only when the upstream lookup matches. A contact needs an email,
+LinkedIn profile, or full name. The former Treg route could attempt the more
+ambiguous combination of a first name and company domain alone. Context.dev
+does not accept that combination, so the CRM skips it without spending a run.
 
 ```bash
-pnpm everyapp secret set CONTEXT_API_KEY   # an API key from the Context.dev dashboard
-pnpm everyapp secret set TREG_API_TOKEN    # a team token: treg org agent-new <name>
+pnpm everyapp configure crm   # select Enrichment with Monid
 ```
 
-Treg isn't in the gateway's built-in catalog, so the CRM bundles its provider spec (`.everyapp/providers/treg.json`) and the install asks to register it. With both set up, an owner or admin picks which one contacts use and which one companies use in Settings → Connections → Enrichment. With one, that one does both.
+The gateway holds `MONID_API_KEY`. Settings → Connections → Enrichment shows
+whether the binding is ready; there is no per-workspace provider selector.
 
-Lookups send a provider what the record holds: a contact's email address, name, LinkedIn profile and employer, or a company's domain. Check that your privacy notice covers it before you turn a provider on.
+Lookups send Monid and Context.dev what the record holds: a contact's email
+address, name, LinkedIn profile and employer, or a company's domain. Check that
+your privacy notice covers this before you turn enrichment on.
 
 ## Invite your team
 

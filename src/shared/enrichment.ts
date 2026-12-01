@@ -1,13 +1,12 @@
 // Enrichment: a member selects contacts or companies and asks a data provider
 // to fill in what they are missing. It runs only when asked, on the selection,
-// with whichever provider the workspace prefers for that kind of record.
+// through Monid, which routes the request to the cataloged data provider.
 
-export const ENRICHMENT_PROVIDERS = ["context", "treg"] as const;
+export const ENRICHMENT_PROVIDERS = ["monid"] as const;
 export type EnrichmentProvider = (typeof ENRICHMENT_PROVIDERS)[number];
 
 export const ENRICHMENT_PROVIDER_NAMES = {
-  context: "Context.dev",
-  treg: "Treg",
+  monid: "Monid",
 } as const satisfies Record<EnrichmentProvider, string>;
 
 export const ENRICHMENT_KINDS = ["contact", "company"] as const;
@@ -49,8 +48,6 @@ export type EnrichmentProviderStatus = {
 
 export type EnrichmentSettings = {
   providers: EnrichmentProviderStatus[];
-  /** The workspace's choice for each kind; null until one is made. */
-  preferred: Record<EnrichmentKind, EnrichmentProvider | null>;
-  /** The provider a run would use now: the preferred one when it is ready, else the other. */
+  /** The provider a run uses now, or null until the gateway binds Monid. */
   active: Record<EnrichmentKind, EnrichmentProvider | null>;
 };

@@ -11,9 +11,8 @@ import type {
 } from "@/shared/enrichment";
 
 // How the CRM reaches its enrichment providers. The Every App gateway holds
-// each key and puts it on the call, so the CRM never sees one; each call is
-// the member's who asked (gateway-attribution.ts). In local dev, with no
-// gateway, the SDK uses CONTEXT_API_KEY and TREG_API_TOKEN from .dev.vars.
+// the Monid key and puts it on the call, so the CRM never sees one; each call
+// is attributed to the member who asked (gateway-attribution.ts).
 
 export type ProviderFetch = typeof fetch;
 

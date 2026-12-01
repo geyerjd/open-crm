@@ -89,10 +89,12 @@ export const workspace = sqliteTable("workspace", {
   // Connections); null until an owner or admin picks, when whichever is set
   // up is used.
   contactEnrichmentProvider: text("contact_enrichment_provider", {
-    enum: ENRICHMENT_PROVIDERS,
+    // `context` and `treg` remain readable for databases upgraded from the
+    // two-provider release. The service ignores them and always uses Monid.
+    enum: [...ENRICHMENT_PROVIDERS, "context", "treg"],
   }),
   companyEnrichmentProvider: text("company_enrichment_provider", {
-    enum: ENRICHMENT_PROVIDERS,
+    enum: [...ENRICHMENT_PROVIDERS, "context", "treg"],
   }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

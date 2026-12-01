@@ -10,15 +10,16 @@ import {
   type PersonFacts,
 } from "./facts";
 import type { ProviderFetch } from "./gateway";
-import { failureReason, postJson, type Answer } from "./http";
+import { failureReason, type Answer } from "./http";
+import { runMonid, type MonidInput } from "./monid-run";
 
 // Context.dev: a company's brand by its domain (logo, colours, industry,
 // location, socials), and a person read back from their LinkedIn profile or
 // matched on the address, name and employer the CRM holds. The one provider
 // with pictures: a person's photograph and a company's logos.
 
-const API = "https://api.context.dev/v1";
-const NAME = "Context.dev";
+const PROVIDER = "context.dev";
+const NAME = "Monid";
 /** Context.dev waits this long on a slow site before it gives up. */
 const LOOKUP_TIMEOUT_MS = 45_000;
 
@@ -88,15 +89,8 @@ const errorCode = z
   .object({ error_code: z.string().optional().catch(undefined) })
   .catch({});
 
-function post(
-  fetcher: ProviderFetch,
-  path: string,
-  body: Record<string, unknown>,
-) {
-  return postJson(fetcher, `${API}${path}`, {
-    ...body,
-    timeoutOpts: { milliseconds: LOOKUP_TIMEOUT_MS, behavior: "fail" },
-  });
+function post(fetcher: ProviderFetch, endpoint: string, input: MonidInput) {
+  return runMonid(fetcher, PROVIDER, endpoint, input);
 }
 
 async function company(
@@ -110,15 +104,19 @@ async function company(
     };
   }
   const answer = await post(fetcher, "/brand/retrieve", {
-    type: "by_domain",
-    domain: clues.domain,
+    queryParams: { domain: clues.domain, timeoutMS: LOOKUP_TIMEOUT_MS },
   });
   if (!answer.ok) return brandFailure(answer);
   const { brand } = z
     .object({ brand: brandSchema.nullable().catch(null) })
     .catch({ brand: null })
     .parse(answer.body);
-  if (!brand) return { outcome: "skipped", reason: `${NAME} has no match.` };
+  if (!brand) {
+    return {
+      outcome: "skipped",
+      reason: `${NAME} found no Context.dev match.`,
+    };
+  }
   return { outcome: "found", facts: brandFacts(brand) };
 }
 
@@ -128,7 +126,10 @@ function brandFailure(answer: Extract<Answer, { ok: false }>): Lookup<never> {
     return { outcome: "skipped", reason: "Its website could not be reached." };
   }
   if (answer.status === 400 && code === "NOT_FOUND") {
-    return { outcome: "skipped", reason: `${NAME} has no match.` };
+    return {
+      outcome: "skipped",
+      reason: `${NAME} found no Context.dev match.`,
+    };
   }
   if (answer.status === 422) {
     return {
@@ -209,10 +210,12 @@ async function person(
 ): Promise<Lookup<PersonFacts>> {
   const handle = linkedinHandle(clues.linkedinUrl);
   const email = clues.email?.trim();
-  if (!handle && !email) {
+  const lastName = clues.lastName?.trim();
+  if (!handle && !email && !lastName) {
     return {
       outcome: "skipped",
-      reason: "No email address or LinkedIn profile to look up.",
+      reason:
+        "Monid needs an email address, LinkedIn profile, or full name to look up this contact.",
     };
   }
   // Their own profile says who they are; without one, every clue the CRM holds.
@@ -220,24 +223,28 @@ async function person(
     name: clues.companyName?.trim(),
     domain: clues.companyDomain?.trim(),
   });
-  const name = present({
-    first: clues.firstName.trim(),
-    last: clues.lastName?.trim(),
-  });
-  const answer = await post(
-    fetcher,
-    "/people/enrich",
-    handle
-      ? { social_urls: [linkedinProfileUrl(handle)] }
+  const name = lastName
+    ? { first: clues.firstName.trim(), last: lastName }
+    : {};
+  const answer = await post(fetcher, "/people/enrich", {
+    body: handle
+      ? {
+          social_urls: [linkedinProfileUrl(handle)],
+          timeoutMS: LOOKUP_TIMEOUT_MS,
+        }
       : {
-          email,
+          ...(email ? { email } : {}),
           ...(Object.keys(name).length > 0 ? { name } : {}),
           ...(Object.keys(employer).length > 0 ? { company: employer } : {}),
+          timeoutMS: LOOKUP_TIMEOUT_MS,
         },
-  );
+  });
   if (!answer.ok) {
     return [400, 404, 422].includes(answer.status)
-      ? { outcome: "skipped", reason: `${NAME} has no match.` }
+      ? {
+          outcome: "skipped",
+          reason: `${NAME} found no Context.dev match.`,
+        }
       : { outcome: "failed", reason: failureReason(NAME, answer) };
   }
   const { match } = z
@@ -246,7 +253,10 @@ async function person(
     .parse(answer.body);
   const candidate = personSchema.safeParse(match);
   if (!candidate.success || candidate.data.score < MATCH_FLOOR) {
-    return { outcome: "skipped", reason: `${NAME} has no firm match.` };
+    return {
+      outcome: "skipped",
+      reason: `${NAME} found no firm Context.dev match.`,
+    };
   }
   const found = candidate.data.person;
   return {
@@ -275,4 +285,4 @@ function present<Key extends string>(
   return kept;
 }
 
-export const ContextProvider = { person, company };
+export const MonidProvider = { person, company };

@@ -34,3 +34,4 @@ dist/
 
 # Working notes and reports for the maintainers; not part of the app or its docs
 reports/
+.everyapp/

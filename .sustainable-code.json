@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "controls": [
+    {
+      "id": "static-analysis",
+      "disposition": "run",
+      "command": ["pnpm", "types:check"],
+      "timeout_seconds": 300
+    },
+    {
+      "id": "baseline-tests",
+      "disposition": "run",
+      "command": ["pnpm", "test:ci"],
+      "timeout_seconds": 900
+    },
+    {
+      "id": "crap",
+      "disposition": "not-applicable",
+      "rationale": "OpenCRM has no per-function complexity and coverage adapter, so this change cannot produce a valid CRAP measurement. No CRAP claim will be made."
+    },
+    {
+      "id": "duplication",
+      "disposition": "not-applicable",
+      "rationale": "OpenCRM has no established clone analyzer. Manual or grep-based similarity is not accepted as a substitute, so no duplication claim will be made."
+    },
+    {
+      "id": "mutation",
+      "disposition": "not-applicable",
+      "rationale": "OpenCRM has no mutation harness or changed-scope manifest. The no-replay, polling, provider-error, mapping, and tenant boundaries are tested, but no mutation claim will be made."
+    },
+    {
+      "id": "architecture",
+      "disposition": "not-applicable",
+      "rationale": "OpenCRM has no machine-checked dependency specification. The change stays inside the existing enrichment provider-service boundary, but no architecture claim will be made."
+    },
+    {
+      "id": "acceptance",
+      "disposition": "run",
+      "command": [
+        "pnpm",
+        "exec",
+        "vitest",
+        "run",
+        "src/server/features/enrichment/providers/monid-run.test.ts",
+        "src/server/features/enrichment/services/EnrichmentService.test.ts"
+      ],
+      "timeout_seconds": 300
+    },
+    {
+      "id": "qa",
+      "disposition": "not-applicable",
+      "rationale": "Authenticated live EveryApp QA and the separate UI review run after deployment; they are recorded in the deployment receipt rather than this local command gate."
+    }
+  ]
+}

@@ -48,18 +48,11 @@ export default {
       ],
       why: "Members connect their Outlook mail, read only, so their work conversations are filed on companies and contacts.",
     },
-    // Enrichment (src/server/features/enrichment): a member selects contacts
-    // or companies and asks for what they are missing. Either provider's key
-    // is the gateway's; the CRM works without both. Treg is not in the
-    // gateway's catalog, so its spec is bundled
-    // (.everyapp/providers/treg.json) and registered at deploy.
-    context: {
-      access: "read",
-      why: "Fills in the contacts and companies a member selects: titles and profiles, photos, logos and brand data.",
-    },
-    treg: {
-      access: "read",
-      why: "Fills in the contacts and companies a member selects: titles, profiles and company details.",
+    // Enrichment (src/server/features/enrichment): Monid holds the provider
+    // catalog and routes selected contact and company lookups to Context.dev.
+    monid: {
+      access: "write",
+      why: "Runs paid Context.dev contact and company enrichment only when a member selects records and asks for it.",
     },
   },
   // Optional, each all or nothing: the CRM opens without any of them, and
@@ -85,21 +78,11 @@ export default {
       ],
       capabilities: ["microsoft-365"],
     },
-    context: {
-      name: "Enrichment with Context.dev",
-      why: "Members select contacts and companies to fill in: titles and profiles, and the photos and logos Treg doesn't have.",
-      steps: [
-        "Create an API key in the Context.dev dashboard: https://context.dev/",
-      ],
-      capabilities: ["context"],
-    },
-    treg: {
-      name: "Enrichment with Treg",
-      why: "Members select contacts and companies to fill in: titles, profiles and company details, paid per lookup. No photos or logos.",
-      steps: [
-        "Create a team token on Treg (treg org agent-new <name>): https://treg.to/docs",
-      ],
-      capabilities: ["treg"],
+    enrichment: {
+      name: "Enrichment with Monid",
+      why: "Members select contacts and companies to fill in through Monid-routed Context.dev lookups.",
+      steps: ["Create an API key at https://app.monid.ai/access/api-keys"],
+      capabilities: ["monid"],
     },
     // docs/maintainers/runbooks/erase-organization.md
     erasure: {

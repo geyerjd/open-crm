@@ -1,6 +1,5 @@
 import { unique } from "remeda";
 import { ActivityRepository } from "@/server/features/activities/repositories/ActivityRepository";
-import { WorkspaceRepository } from "@/server/features/workspace/repositories/WorkspaceRepository";
 import { UserFacingError, loggableError } from "@/server/lib/errors";
 import { storeImage } from "@/server/lib/images";
 import {
@@ -12,7 +11,6 @@ import {
   type EnrichmentRunResult,
   type EnrichmentSettings,
 } from "@/shared/enrichment";
-import { ContextProvider } from "../providers/context";
 import {
   COMPANY_IMAGE_FIELDS,
   type CompanyFactField,
@@ -24,7 +22,7 @@ import {
   providerStatus,
   type ProviderFetch,
 } from "../providers/gateway";
-import { TregProvider } from "../providers/treg";
+import { MonidProvider } from "../providers/monid";
 import { EnrichmentRepository } from "../repositories/EnrichmentRepository";
 
 // Enrichment, when a member asks for it: the contacts or companies they
@@ -32,12 +30,7 @@ import { EnrichmentRepository } from "../repositories/EnrichmentRepository";
 // what comes back fills the records' blanks. Nothing runs on its own: no
 // queue, no cron, no lookup for a record nobody selected.
 
-const PROVIDERS = { context: ContextProvider, treg: TregProvider };
-
-const PREFERENCE = {
-  contact: "contactEnrichmentProvider",
-  company: "companyEnrichmentProvider",
-} as const satisfies Record<EnrichmentKind, string>;
+const PROVIDERS = { monid: MonidProvider };
 
 /** A filled field as the timeline names it; null for one not worth naming. */
 const PERSON_LABELS: Record<PersonFactField, string> = {
@@ -74,43 +67,16 @@ const COMPANY_LABELS: Record<CompanyFactField, string | null> = {
 
 type Caller = { organizationId: string; userId: string };
 
-/** The providers' state and the workspace's choice for each kind of record. */
+/** Monid's gateway state and whether enrichment can run. */
 async function getSettings(
-  organizationId: string,
+  _organizationId: string,
 ): Promise<EnrichmentSettings> {
-  const [providers, workspace] = await Promise.all([
-    Promise.all(ENRICHMENT_PROVIDERS.map(providerStatus)),
-    WorkspaceRepository.getOrCreate(organizationId),
-  ]);
-  const ready = providers
-    .filter((status) => status.ready)
-    .map((status) => status.provider);
-  const active = (preferred: EnrichmentProvider | null) =>
-    preferred && ready.includes(preferred) ? preferred : (ready[0] ?? null);
-  const preferred = {
-    contact: workspace.contactEnrichmentProvider,
-    company: workspace.companyEnrichmentProvider,
-  };
+  const providers = await Promise.all(ENRICHMENT_PROVIDERS.map(providerStatus));
+  const active = providers[0]?.ready ? "monid" : null;
   return {
     providers,
-    preferred,
-    active: {
-      contact: active(preferred.contact),
-      company: active(preferred.company),
-    },
+    active: { contact: active, company: active },
   };
-}
-
-/** The provider a kind of record is enriched with from now on. */
-async function setPreferred(
-  organizationId: string,
-  kind: EnrichmentKind,
-  provider: EnrichmentProvider,
-): Promise<EnrichmentSettings> {
-  await WorkspaceRepository.update(organizationId, {
-    [PREFERENCE[kind]]: provider,
-  });
-  return getSettings(organizationId);
 }
 
 /** The provider a run uses now and its fetch, or a refusal that says who sets one up. */
@@ -123,7 +89,7 @@ async function providerFor(
   if (!provider || !fetcher) {
     throw new UserFacingError(
       "INTEGRATION_UNAVAILABLE",
-      "No enrichment provider is set up. An owner or admin sets up Context.dev or Treg in Settings → Connections.",
+      "Monid is not set up. An owner or admin connects it in Settings → Connections.",
     );
   }
   return { provider, fetcher };
@@ -179,11 +145,7 @@ async function enrichContacts(
   const { provider, fetcher } = await providerFor(organizationId, "contact");
   const rows = await EnrichmentRepository.contacts(organizationId, ids);
   return run(ids, rows, provider, async (row) => {
-    const lookup = await PROVIDERS[provider].person(
-      fetcher,
-      row,
-      organizationId,
-    );
+    const lookup = await PROVIDERS[provider].person(fetcher, row);
     if (lookup.outcome !== "found") return unfound(row.id, lookup);
     const { imageUrl: photo, ...facts } = lookup.facts;
     // A photograph's source URL expires, so only our own copy is stored.
@@ -224,11 +186,7 @@ async function enrichCompanies(
   const { provider, fetcher } = await providerFor(organizationId, "company");
   const rows = await EnrichmentRepository.companies(organizationId, ids);
   return run(ids, rows, provider, async (row) => {
-    const lookup = await PROVIDERS[provider].company(
-      fetcher,
-      row,
-      organizationId,
-    );
+    const lookup = await PROVIDERS[provider].company(fetcher, row);
     if (lookup.outcome !== "found") return unfound(row.id, lookup);
     const facts = { ...lookup.facts };
     // Copy the pictures the company still lacks. One that can't be copied
@@ -272,7 +230,6 @@ async function enrichCompanies(
 
 export const EnrichmentService = {
   getSettings,
-  setPreferred,
   enrichContacts,
   enrichCompanies,
 };
