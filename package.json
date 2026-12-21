@@ -26,6 +26,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ci": "vitest run --reporter=dot",
+    "test:visual": "vitest run --config vitest.visual.config.ts",
+    "uiverify:upload": "npx -y uiverify@1.13.0 upload --static-dir ./uiverify-archive --exit-zero-on-changes",
     "ci:check": "prettier --check . && knip && cf workers types && tsc --noEmit && oxlint . --type-aware && vitest run && pnpm build:prod"
   },
   "dependencies": {
@@ -69,18 +71,22 @@
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@uiverify/vitest": "1.8.0",
     "@vitejs/plugin-react": "^4.6.0",
+    "@vitest/browser-playwright": "4.1.11",
     "cf": "1.0.0-beta.14",
     "drizzle-kit": "^0.31.10",
     "everyapp": "0.4.2",
     "knip": "^5.88.1",
     "oxlint": "^1.50.0",
     "oxlint-tsgolint": "^0.15.0",
+    "playwright": "^1.66.0",
     "prettier": "^3.8.1",
     "shadcn": "^4.21.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.6",
     "vite-tsconfig-paths": "^5.1.4",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "vitest-browser-react": "^2.3.0"
   }
 }

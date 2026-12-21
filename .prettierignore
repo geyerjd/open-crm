@@ -8,6 +8,7 @@ routeTree.gen.ts
 dist/
 .cloudflare/
 .everyapp/
+.agents/skills/
 # generated migrations; the drizzle-kit configs beside them are still formatted
 drizzle/sqlite/
 drizzle/pg/
