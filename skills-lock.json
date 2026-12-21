@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "check-visual-changes": {
+      "commit": "d0b339e447e94335cb9c9147b5f84b993677685f",
+      "computedHash": "6f5c61e186f622491210fc7a14717aaeee598a37d0dba9b73aee8465decb7d8f",
+      "skillPath": "skills/check-visual-changes/SKILL.md",
+      "source": "uiverify/uiverify",
+      "sourceType": "github"
+    },
+    "economical-visual-tests": {
+      "commit": "d0b339e447e94335cb9c9147b5f84b993677685f",
+      "computedHash": "e5b8bd380c32d345ffc44e6c97293b17162006c4cd05056e00e652b319e081e1",
+      "skillPath": "skills/economical-visual-tests/SKILL.md",
+      "source": "uiverify/uiverify",
+      "sourceType": "github"
+    },
+    "making-ui-changes": {
+      "commit": "d0b339e447e94335cb9c9147b5f84b993677685f",
+      "computedHash": "83d961bd3715f4e629fdf61a6e281ed0479ec1f41b59f608d89f05f936b7359d",
+      "skillPath": "skills/making-ui-changes/SKILL.md",
+      "source": "uiverify/uiverify",
+      "sourceType": "github"
+    },
+    "triage-visual-changes": {
+      "commit": "d0b339e447e94335cb9c9147b5f84b993677685f",
+      "computedHash": "c5a8a4514c12812b197754300f3a91c68f9be653b873b9a0a3ed39214becc73e",
+      "skillPath": "skills/triage-visual-changes/SKILL.md",
+      "source": "uiverify/uiverify",
+      "sourceType": "github"
+    },
+    "vitest-visual-testing": {
+      "commit": "d0b339e447e94335cb9c9147b5f84b993677685f",
+      "computedHash": "230d3723db8aeb50b67fd6c921df490f489c994697a04b232124bb7c0a9d0cc1",
+      "skillPath": "skills/vitest-visual-testing/SKILL.md",
+      "source": "uiverify/uiverify",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

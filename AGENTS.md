@@ -1,5 +1,7 @@
 # Agent guidance
 
+Before changing any component, page, or styles, read the making-ui-changes skill and follow it: reuse before creating, add or update the visual capture in the same change, check shared-component blast radius, and prove the change with a visual test.
+
 Open CRM is the open-source CRM from [trycompai/crm](https://github.com/trycompai/crm), ported onto the Every App gateway and OpenSEO's stack: TanStack Start on Cloudflare Workers and Drizzle on D1. When in doubt, do it the way OpenSEO does.
 
 ## Engineering principles
