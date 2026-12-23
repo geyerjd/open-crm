@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -32,6 +32,8 @@ concurrency:
 jobs:
   release:
     name: everyapp release
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -79,12 +81,17 @@ jobs:
       - name: Choose the tag
         if: github.event_name != 'pull_request'
         id: tag
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          version="${{ steps.release.outputs.version }}"
+          version="$RELEASE_VERSION"
           stamp="$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
-          if [ "${{ github.ref_type }}" = tag ]; then
-            tag="${{ github.ref_name }}"
-          elif [ "${{ github.event_name }}" = workflow_dispatch ]; then
+          if [ "$REF_TYPE" = tag ]; then
+            tag="$REF_NAME"
+          elif [ "$EVENT_NAME" = workflow_dispatch ]; then
             tag="v$version-$stamp"
           elif git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
             tag="v$version-$stamp"
